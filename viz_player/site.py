@@ -21,6 +21,7 @@ def write_site(dest, boot, arrays):
     dest.mkdir(parents=True, exist_ok=True)
     shutil.copy(HERE / "shell.html", dest / "index.html")
     shutil.copy(HERE / "engine.js", dest / "engine.js")
+    shutil.copy(HERE / "ogc_web.js", dest / "ogc_web.js")
     # copy, nie copy2: serwer pywebview nie wysyła Cache-Control, więc przeglądarka trzyma pliki heurystycznie
     # według Last-Modified. Świeża data przy każdym otwarciu wymusza sprawdzenie po zmianie kodu.
     shutil.copytree(HERE / "vendor", dest / "vendor", dirs_exist_ok=True, copy_function=shutil.copy)

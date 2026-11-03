@@ -62,6 +62,7 @@ body { display: grid; grid-template-columns: 1fr 320px; grid-template-rows: 1fr 
 #svc-list .svc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #svc-list .svc input[type=range] { grid-column: 2; accent-color: #7eb6ff; width: 100%; }
 #svc-list .svc > button:nth-child(5) { grid-column: 3; font-size: 12px; }
+#svc-list .svc small { grid-column: 1 / -1; color: #f0b35a; font-size: 12px; line-height: 1.3; }
 #svc-list .svc button { background: transparent; color: #9aa3b2; border: 0; cursor: pointer; font: inherit; }
 #svc .chip { align-self: flex-start; }
 #svc .btns { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -566,9 +567,31 @@ function webLang() {
 if (WEB) document.body.classList.add("web");
 // Warstwa hosta: jedyne miejsce, które wie, czy jest most Pythona (aplikacja) czy tylko strona (web).
 // Funkcje pytają o możliwości (can*) i wołają host.api(); nie sprawdzają window.pywebview.
+let webOgc = null;
+// ogc_web.js jest klientem strony (?run=). W oknie nie wolno go ładować przy starcie parsera:
+// dodatkowy request rozjeżdża smoke (most gubi jednorazowe skrypty). Kafelki aplikacji liczy Python.
+// Pobranie idzie równolegle z plikami runu i musi się skończyć, zanim powstanie mapa.
+let webOgcReady = Promise.resolve(null);
+if (WEB) {
+  webOgcReady = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "ogc_web.js";
+    s.onload = () => {
+      try {
+        let ls = null;
+        try { ls = localStorage; } catch (e) { /* storage zablokowany: usługi tylko do odświeżenia */ }
+        const client = OgcWeb.createWebOgc(ls);
+        resolve(client);
+      } catch (e) { reject(e); }
+    };
+    s.onerror = () => reject(new Error("Nie udało się wczytać klienta usług mapowych."));
+    document.head.appendChild(s);
+  });
+}
 const host = {
   api: () => window.pywebview && window.pywebview.api,
-  canOpenRun: !WEB, canOsmFile: !WEB, canOgc: !WEB, canRaster: !WEB,
+  canOpenRun: !WEB, canOsmFile: !WEB, canOgc: true, canRaster: !WEB,  // usługi OGC są w obu wersjach, w web bez Pythona (ogc_web.js)
+  ogc: () => (WEB ? webOgc : host.api()),  // te same metody ogc_*; w web lista w localStorage, kafelki prosto z serwera usługi
   canDescribe: !WEB,  // opis zaznaczenia z indeksu w Pythonie; bez niego panel liczy klient (webPanel)
   setLanguage(code) {
     if (!WEB) return runBusy((a) => a.set_language(code), T("Run się otwiera…"));
@@ -1667,12 +1690,19 @@ document.getElementById("openrun").addEventListener("click", async () => {
 });
 // Podkłady WMS / WMTS: kafelki pobiera Python (CORS), MapLibre dostaje je przez protokół ogc://<id>/{z}/{x}/{y}
 let services = [], svcLoaded = false;
-function svcApi() { return host.canOgc ? host.api() : null; }
+function svcApi() { return host.canOgc ? host.ogc() : null; }
 async function svcTile(params) {
   const m = /^ogc:\/\/([^/]+)\/(\d+)\/(\d+)\/(\d+)/.exec(params.url);
   const r = await svcApi().ogc_tile(m[1], +m[2], +m[3], +m[4]);
-  if (r.error) throw new Error(r.error);
-  return {data: await (await fetch("data:" + r.mime + ";base64," + r.b64)).arrayBuffer()};
+  if (r.error) { svcFail(m[1], r.error); throw new Error(r.error); }
+  return {data: r.data || await (await fetch("data:" + r.mime + ";base64," + r.b64)).arrayBuffer()};
+}
+// Błąd pobierania kafelków pod nazwą usługi w panelu (raz na treść), żeby pusta warstwa nie wyglądała na działającą
+function svcFail(id, message) {
+  const s = services.find((x) => x.id === id);
+  if (!s || s.err === message) return;
+  s.err = message;
+  svcRender();
 }
 function svcSync() {
   if (!map || !svcLoaded) return;
@@ -1808,6 +1838,7 @@ function svcRender() {
     op.addEventListener("input", () => { s.opacity = +op.value; svcApi().ogc_set(s.id, s.on, s.opacity); svcSync(); });
     del.addEventListener("click", async () => { if (editing && editing.s === s) editStop(); await svcApi().ogc_remove(s.id); services = services.filter((x) => x.id !== s.id); svcRender(); svcSync(); });
     row.append(on, name, del, op);
+    if (s.err) { const er = document.createElement("small"); er.textContent = s.err; row.append(er); }
     if (s.type === "image") {
       const set = document.createElement("button");
       set.type = "button"; set.textContent = T("ustaw"); set.title = s.georef || "";
@@ -2146,7 +2177,7 @@ async function bootMap() {
 }
 window.addEventListener("pywebviewready", () => { window.apiReady = true; dirty = true; svcLoad(); });
 // Nakładka znika przy załadowaniu mapy, a przy błędzie (boot.error, brak WebGL2, wyjątek) od razu, żeby nie zasłaniać komunikatu.
-loadBoot().then(() => { applyBoot(); return bootMap(); }).then(() => { if (WEB && !map) loadHide(); })
+loadBoot().then(async () => { if (WEB) webOgc = await webOgcReady; applyBoot(); return bootMap(); }).then(() => { if (WEB && !map) loadHide(); })
   .catch((err) => { window.drawError = String(err && err.stack || err); if (WEB) loadHide(); });
 requestAnimationFrame(loop);
 </script>

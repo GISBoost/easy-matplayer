@@ -28,7 +28,7 @@ def site(web_build, tmp_path_factory):
 
 
 def test_layout(site):
-    for name in ("index.html", "scenarios.json", ".nojekyll", "player/index.html", "player/engine.js",
+    for name in ("index.html", "scenarios.json", ".nojekyll", "player/index.html", "player/engine.js", "player/ogc_web.js",
                  "player/vendor/deck.min.js", "player/vendor/maplibre/maplibre-gl.mjs"):
         assert (site / name).is_file(), name
     s = site / "s" / "demo-kutno"

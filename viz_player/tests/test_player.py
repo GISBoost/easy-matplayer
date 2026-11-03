@@ -206,7 +206,7 @@ def test_site_files(player, tmp_path):
     assert boot["basemap"] is None or str(boot["basemap"]["url"]).startswith(pl.CARTO)
     assert (site_dir / "link_ll.bin").stat().st_size == 6 * 4 * 8
     assert (site_dir / "link_type.bin").stat().st_size == 6 and (site_dir / "link_attr.bin").stat().st_size == 6 * 16
-    assert (site_dir / "vendor" / "maplibre" / "maplibre-gl.mjs").is_file() and (site_dir / "vendor" / "deck.min.js").is_file() and (site_dir / "engine.js").is_file()
+    assert (site_dir / "vendor" / "maplibre" / "maplibre-gl.mjs").is_file() and (site_dir / "vendor" / "deck.min.js").is_file() and (site_dir / "engine.js").is_file() and (site_dir / "ogc_web.js").is_file()
     assert not (site_dir / "curve_off.bin").exists(), "mini-run nie ma łamanych"
     name, query = boot["data"].split("?v=")
     manifest = json.loads((site_dir / name).read_text(encoding="utf-8"))
@@ -340,3 +340,53 @@ def test_desktop_rail_and_island_geometry():
     css = html.split("@media (min-width: 701px) {", 1)[1]
     assert "body:has(#panel.open) { --bo: calc(var(--pw) + 32px)" in css
     assert "right: 16px; top: 148px; bottom: 16px; width: var(--pw)" in css
+
+
+def _web_block_with(html, marker):
+    # Fragment od `if (WEB)` który obejmuje marker i nie zamyka się przed nim.
+    src_at = html.find(marker)
+    assert src_at != -1, marker
+    guard = html.rfind("if (WEB)", 0, src_at)
+    assert guard != -1, marker
+    brace = html.find("{", guard)
+    assert 0 <= brace < src_at
+    depth = 0
+    for i, ch in enumerate(html[brace:], brace):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                block = html[guard:i + 1]
+                assert marker in block, marker
+                return block
+    raise AssertionError("niezamknięty if (WEB)")
+
+
+def test_desktop_window_does_not_load_the_web_ogc_client():
+    # Aplikacja bierze kafelki z Pythona (Api.ogc_tile zwraca base64). ogc_web.js jest klientem strony (?run=):
+    # GetCapabilities, localStorage, zdanie przy układzie spoza 3857/4326 i przy http na stronie https.
+    # Statyczny tag z tym plikiem wykonuje go także w oknie. Smoke pada wtedy w losowym późnym kroku
+    # (zostaje poranna liczba aut, klik nie otwiera wyspy, „cały obszar” nie rusza mapy).
+    # Strona pobiera klienta tylko przy ?run=, woła createWebOgc i czeka na niego, zanim powstanie mapa.
+    # Nazwy warstw zostają tekstem. Kafelek działa z ArrayBuffer (web) i z base64 (aplikacja).
+    import re
+
+    html = (Path(pl.__file__).parent / "shell.html").read_text(encoding="utf-8")
+    static = re.findall(r'<script\b[^>]*\bsrc\s*=\s*"([^"]+)"', html)
+    assert "ogc_web.js" not in static
+
+    block = _web_block_with(html, '"ogc_web.js"')
+    assert "createWebOgc" in block
+    assert block.find("createWebOgc") < block.find("resolve(")
+    assert "<script" not in block
+
+    assert "WEB ? webOgc : host.api()" in html
+    assert "r.data" in html and "r.b64" in html
+    assert "textContent = l.title" in html and "textContent = l.note" in html
+
+    call = html.split("loadBoot().then", 1)[1].split("requestAnimationFrame(loop)", 1)[0]
+    ready = re.search(r"webOgc\s*=\s*await\s+(\w+)", call)
+    assert ready, "klient usług ma być gotowy, zanim powstanie mapa"
+    assert ready.group(1) in block
+    assert call.find(ready.group(0)) < call.find("bootMap()")

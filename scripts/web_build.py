@@ -57,6 +57,7 @@ def main(runs, out):
     shell = (ROOT / "viz_player" / "shell.html").read_text(encoding="utf-8")
     (out / "player" / "index.html").write_text(shell.replace("</head>", GOATCOUNTER + "</head>", 1), encoding="utf-8")
     shutil.copy(ROOT / "viz_player" / "engine.js", out / "player" / "engine.js")
+    shutil.copy(ROOT / "viz_player" / "ogc_web.js", out / "player" / "ogc_web.js")
     shutil.copytree(ROOT / "viz_player" / "vendor", out / "player" / "vendor")
     shutil.copy(ROOT / "web" / "index.html", out / "index.html")
     (out / ".nojekyll").write_text("", encoding="utf-8")

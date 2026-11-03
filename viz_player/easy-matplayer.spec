@@ -20,6 +20,7 @@ NUMS = tuple([int(x) for x in VERSION.split(".")] + [0, 0, 0, 0])[:4]
 datas = [
     (str(HERE / "shell.html"), "viz_player"),
     (str(HERE / "engine.js"), "viz_player"),
+    (str(HERE / "ogc_web.js"), "viz_player"),
     (str(HERE / "vendor"), "viz_player/vendor"),
     (str(HERE / "selftest"), "viz_player/selftest"),  # malutki plik OSM do smoke zbudowanego exe
     (str(ROOT / "config" / "viz_buildings.toml"), "config"),

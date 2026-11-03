@@ -123,6 +123,12 @@ EN = {
     "Kafelek poza zakresem układu usługi.": "The tile is outside the service's coordinate system.",
     "(przeliczany ze stopni)": "(converted from degrees)",
     "(przeliczany)": "(converted)",
+    # --- ogc_web.js: usługi w przeglądarce (wersja web)
+    "Ta strona jest na https, więc przeglądarka zablokuje usługę na http://. Użyj adresu https albo aplikacji.":
+        "This page uses https, so the browser blocks a service on http://. Use an https address or the app.",
+    "Przeglądarka nie pobrała danych: serwer nie odpowiada albo nie wysyła nagłówka CORS, którego wymaga strona. Aplikacja nie ma tego ograniczenia.":
+        "The browser could not fetch the data: the server does not respond or does not send the CORS header the page requires. The app does not have this limit.",
+    "Układ {crs} jest obsługiwany tylko w aplikacji.": "The coordinate system {crs} is supported only in the app.",
     # --- rasters.py: własne obrazy (pliki świata)
     "Plik świata {name} ma zły format (oczekiwano sześciu liczb).": "World file {name} has the wrong format (six numbers expected).",
     "plik świata": "world file",
