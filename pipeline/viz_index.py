@@ -201,7 +201,7 @@ def parse_capperiod(text):
 def read_network(path, origin):
     """Węzły i linki. xy to metry względem origin, jeszcze w float64."""
     nodes = {}
-    ids, xy, length, freespeed, types, capacity, lanes = [], [], [], [], [], [], []
+    ids, xy, length, freespeed, types, capacity, lanes, ends = [], [], [], [], [], [], [], []
     period = 3600.0
     stream = zstandard.ZstdDecompressor().stream_reader(path.open("rb"))
     for _, el in etree.iterparse(stream, tag=("node", "link", "links"), load_dtd=False, no_network=True):
@@ -210,11 +210,12 @@ def read_network(path, origin):
             period = parse_capperiod(a.get("capperiod"))
             continue
         if el.tag == "node":
-            nodes[a["id"]] = (float(a["x"]) - origin[0], float(a["y"]) - origin[1])
+            nodes[a["id"]] = (float(a["x"]) - origin[0], float(a["y"]) - origin[1], len(nodes))
         else:
             ids.append(a["id"])
-            x0, y0 = nodes[a["from"]]
-            x1, y1 = nodes[a["to"]]
+            x0, y0, n0 = nodes[a["from"]]
+            x1, y1, n1 = nodes[a["to"]]
+            ends.append((n0, n1))
             xy.append((x0, y0, x1, y1))
             length.append(float(a["length"]))
             freespeed.append(float(a["freespeed"]))
@@ -226,6 +227,7 @@ def read_network(path, origin):
     if len(names) > 255:
         raise CheckFailed(f"za dużo klas dróg: {len(names)}")
     code = {name: i for i, name in enumerate(names)}
+    ends = np.asarray(ends, dtype=np.int64).reshape(-1, 2)
     return {
         "id": ids,
         "xy": np.asarray(xy, dtype=np.float64).reshape(-1, 4),
@@ -236,6 +238,7 @@ def read_network(path, origin):
         "type": np.asarray([code[name] for name in types], dtype=np.uint8),
         "type_legend": {str(i): name for i, name in enumerate(names)},
         "index": {link_id: i for i, link_id in enumerate(ids)},
+        "end_junction": junction_ends(ends[:, 0], ends[:, 1]),
         "n_nodes": len(nodes),
     }
 
@@ -282,11 +285,22 @@ QUEUE_SLACK_S = 2.0  # przejazd dłuższy od swobodnego o więcej niż tyle seku
 QUEUE_KNOT = -1.0  # knot_len węzła dojazdu do kolejki (wstawiony, nie event); statystyki i prędkość go przeskakują
 
 
+def junction_ends(frm, to):
+    """Czy link kończy się na skrzyżowaniu: węzeł końcowy ma więcej niż dwóch sąsiadów (linki w obie strony liczą się raz).
+    Dwóch sąsiadów to zwykła kontynuacja drogi (np. podział OSM na prostej), jeden to ślepy koniec."""
+    pairs = np.unique(np.concatenate([np.stack([frm, to], 1), np.stack([to, frm], 1)]), axis=0)
+    pairs = pairs[pairs[:, 0] != pairs[:, 1]]
+    degree = np.bincount(pairs[:, 0], minlength=int(max(frm.max(initial=-1), to.max(initial=-1))) + 1)
+    return degree[to] > 2
+
+
 def queue_knots(kt, kx, ky, kl, ki, start, end, net):
     """Ruch jak w QSim: auto jedzie po linku z prędkością swobodną do swojego miejsca w kolejce, potem dosuwa się do końca do chwili
     wyjazdu z eventu. Bez tego auto w korku pełznie równo przez cały link, a auta jednego linku nachodzą na siebie.
     Miejsce w kolejce: auta, które dojechały do końca linku wcześniej i jeszcze z niego nie wyjechały, razy QUEUE_CELL_M.
-    Dodaje jeden węzeł (knot_len = QUEUE_KNOT) w przejazdach dłuższych od swobodnego; zwraca nowe tablice i granice przejazdów."""
+    Dodaje jeden węzeł (knot_len = QUEUE_KNOT) w przejazdach dłuższych od swobodnego; zwraca nowe tablice i granice przejazdów.
+    Postój jest tylko na końcu linku przy skrzyżowaniu (net["end_junction"]; brak klucza = wszędzie). Na zwykłej kontynuacji drogi
+    opóźnienie to zwykle odstęp z przepustowości próbki (np. 24 s za ciężarówką pce 2,5 przy 25%), więc auto jedzie równo cały link."""
     first = np.zeros(len(kt), dtype=bool)
     first[start] = True
     q = np.flatnonzero(~first)
@@ -306,6 +320,8 @@ def queue_knots(kt, kx, ky, kl, ki, start, end, net):
     k = (np.searchsorted(np.sort(key_a), key_a, side="left")  # auta z wcześniejszym dojazdem (remis się nie liczy)
          - np.searchsorted(np.sort(li * big + np.maximum(tl, ta)), key_a, side="right"))
     late = (tl - ta > QUEUE_SLACK_S) & (dist > 0)
+    if "end_junction" in net:
+        late &= net["end_junction"][li]
     q, e, dist, k, v, te = q[late], e[late], dist[late], np.maximum(k[late], 0), v[late], te[late]
     spot = np.maximum(dist - QUEUE_CELL_M * k, 0.0)
     s = spot / dist

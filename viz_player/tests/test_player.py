@@ -140,14 +140,13 @@ def test_class_filter(player):
 
 
 def test_pick_vehicle_then_link(player):
-    # r2 jedzie 100 s po linku 100 m / 10 m/s: jak w QSim przejeżdża go w 10 s (x = 50 m w 23005) i czeka na końcu do wyjazdu
-    hit = player.pick(23005, None, *wgs(player, 46), *wgs(player, 54))
+    # r2 jedzie 100 s po linku 100 m / 10 m/s. Sieć testowa to prosta droga bez skrzyżowań, więc bez postoju w kolejce
+    # (viz_index.queue_knots stoi tylko na skrzyżowaniach): auto jedzie równo 1 m/s, w 23010 jest na 10 m
+    hit = player.pick(23010, None, *wgs(player, 10), *wgs(player, 18))
     assert hit == {"kind": "vehicle", "id": "r2"}
-    pay = player.frame(23005, None, hit and {"id": hit["id"]})
+    pay = player.frame(23010, None, hit and {"id": hit["id"]})
     assert pay["panel"]["kind"] == "vehicle" and pay["panel"]["lines"][0] == "r2"
-    assert "36 km/h" in pay["panel"]["lines"] and len(pay["path"]) >= 2 and pay["sel"] == 0
-    waiting = player.frame(23050, None, {"id": "r2"})
-    assert "0 km/h" in waiting["panel"]["lines"]
+    assert "3,6 km/h" in pay["panel"]["lines"] and len(pay["path"]) >= 2 and pay["sel"] == 0
     road = player.pick(23010, None, *wgs(player, 80, 3), *wgs(player, 88, 3))
     assert road["kind"] == "link"
     panel = player.frame(23010, None, {"link": road["link"]})["panel"]

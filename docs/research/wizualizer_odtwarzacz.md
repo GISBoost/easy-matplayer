@@ -388,6 +388,17 @@ Akceptacja konkretnego runu (liczby przejazdów, wjazdów 6–9, szczytów, link
 
 Test geometrii indeksera: seed 1, trzy przejazdy dłuższe niż 8 węzłów, osobny odczyt eventów, 20 chwil, pozycja nie dalej niż 0,5 m od cięciwy linku z eventów. To test pozycji na cięciwie. Łamana okna go nie dotyczy i nie powinna go ruszać.
 
+## Ruch po linku: postój w kolejce jak w QSim (2026-12-02)
+
+MATSim zapisuje tylko wjazd na link i wyjazd z niego. Gdzie auto jest pomiędzy, QSim nie wie: auto jedzie z prędkością swobodną, a potem czeka w buforze na końcu linku, aż pozwoli przepustowość wyjazdu albo miejsce na następnym linku. Indeks odtwarza to jednym wstawionym węzłem.
+
+- **Węzeł kolejki** (`viz_index.queue_knots`, wołane w `build()` przed kontrolą przejazdów): gdy wyjazd z linku jest późniejszy od przejazdu swobodnego o więcej niż `QUEUE_SLACK_S` = 2 s, między wjazdem a wyjazdem wchodzi węzeł z `knot_len = QUEUE_KNOT` (−1). Auto jedzie do niego z `freespeed` linku, potem stoi i w chwili wyjazdu jest na końcu. Miejsce w kolejce: koniec linku minus `QUEUE_CELL_M` (7,5 m, domyślna komórka QSim, ZAŁOŻENIE wizualne bez rozróżnienia pce) razy liczba aut, które dojechały wcześniej i jeszcze nie wyjechały. To przybliżenie obrazu, nie powtórka QSim (nie zna `PassingQ`, pojemności wyjazdu ani prędkości maksymalnej typu pojazdu).
+- **Postój tylko na skrzyżowaniu** (poprawka tego samego dnia): `read_network` liczy `end_junction` (`junction_ends`: węzeł końcowy ma więcej niż dwóch sąsiadów, linki w obie strony liczą się raz). Na zwykłej kontynuacji drogi (podział OSM na prostej, ślepy koniec) węzła kolejki nie ma i auto jedzie równo przez cały link, czyli jak przed zmianą. Powód: opóźnienie bez kolejki to w większości odstęp z przepustowości próbki. Przy 25% droga 1500 poj./h przepuszcza auto co 9,6 s, a za ciężarówką (pce 2,5) co 24 s, więc auto stawało na kilka sekund w polu. Sieć bez klucza `end_junction` (np. słownik w teście) ma postój na każdym końcu linku.
+- **Silniki** (`viz_engine.pose_at`, `link_window_stats`; `engine.js` `frame`, `linkStats`): odcinek kończący się węzłem kolejki albo zaczynający od niego liczy prędkość z cięciwy, a nie z `knot_len`. Statystyki linku biorą wjazd sprzed węzła kolejki (`kl[q-1] < 0` → `q-2`). `viz_export` dokłada ten wjazd do porcji, gdy porcja zaczyna się od węzła kolejki.
+- **Testy**: `test_queue_knots_drive_at_freespeed_then_queue` (postój i miejsce w kolejce), `test_no_queue_stop_where_the_road_just_continues`, `test_junction_ends_counts_neighbour_nodes`.
+- **Jak wrócić do ruchu liniowego**: w `build()` pominąć wywołanie `queue_knots` (zmiana pliku zmienia skrót indeksu, więc indeksy i strona przebudują się same). Silniki i eksport działają też bez węzłów kolejki.
+- Liczby z runu demo Kutna (25%): bez warunku skrzyżowania 215 348 przejazdów linku z postojem, 77% bez auta przed sobą (mediana postoju 4,8 s). Z warunkiem 47 788. Zostaje postój na skrzyżowaniu także wtedy, gdy przed autem nikt nie stoi (np. 6 s za ciężarówką przy bocznym wjeździe na drodze 90 km/h).
+
 ## Silnik klatki
 
 `pipeline/viz_engine.py` czyta `viz/` albo pozwala indekserowi go zbudować. Nie rysuje. Nie otwiera XML sam. Zwraca klatkę: `xy`, `heading`, `speed`, `link`, `cls`, `track`.

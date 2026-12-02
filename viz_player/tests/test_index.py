@@ -213,3 +213,27 @@ def test_queue_knots_drive_at_freespeed_then_queue():
     assert (kt[1], kx[1], kl[1]) == (10, 100, viz_index.QUEUE_KNOT)  # A dojeżdża do końca w 10 s i czeka
     assert abs(kt[4] - 14.25) < 1e-4 and kx[4] == 92.5  # B staje 7,5 m za A
     assert list(kt[6:8]) == [0, 11]  # C bez postoju
+
+
+def test_no_queue_stop_where_the_road_just_continues():
+    # Za ciężarówką (pce 2,5, próbka 25%) auto zjeżdża z linku 24 s po niej, choć nikt przed nim nie stoi.
+    # Na węźle bez skrzyżowania postój w polu wygląda jak błąd: auto jedzie równo przez cały link (bez węzła kolejki).
+    f32 = lambda *v: np.array(v, dtype=np.float32)  # noqa: E731
+    net = {"xy": np.array([[0.0, 0.0, 100.0, 0.0], [0.0, 10.0, 100.0, 10.0]]), "length": np.array([100.0, 100.0]),
+           "freespeed": np.array([10.0, 10.0]), "end_junction": np.array([False, True])}
+    # A po linku 0 (koniec bez skrzyżowania) i B po linku 1 (koniec na skrzyżowaniu), oba 0..30 s zamiast 10 s
+    kt, kx, ky, kl, ki, start, end = viz_index.queue_knots(
+        f32(0, 30, 0, 30), f32(0, 100, 0, 100), f32(0, 0, 10, 10), f32(0, 100, 0, 100),
+        np.array([0, 0, 1, 1], dtype=np.int32), np.array([0, 2]), np.array([2, 4]), net,
+    )
+    assert list(start) == [0, 2] and list(end) == [2, 5]
+    assert list(kl[0:2]) == [0, 100]  # A: bez postoju
+    assert (kt[3], kx[3], kl[3]) == (10, 100, viz_index.QUEUE_KNOT)  # B: dojeżdża w 10 s i czeka na skrzyżowaniu
+
+
+def test_junction_ends_counts_neighbour_nodes():
+    # węzły: 0 -1- 2 (droga dwukierunkowa przez 1), 2 rozwidla się na 3 i 4; link jednokierunkowy 4 -> 5
+    frm = np.array([0, 1, 1, 2, 2, 3, 2, 4, 4])
+    to = np.array([1, 0, 2, 1, 3, 2, 4, 2, 5])
+    got = viz_index.junction_ends(frm, to)
+    assert list(got) == [False, False, True, False, False, True, False, True, False]
