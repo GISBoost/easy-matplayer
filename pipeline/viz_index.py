@@ -277,6 +277,48 @@ def as_i32(buf):
     return np.frombuffer(buf, dtype=np.int32).copy()
 
 
+QUEUE_CELL_M = 7.5  # miejsce auta w kolejce: domyślna długość komórki QSim (effectiveCellSize), ZAŁOŻENIE wizualne, bez rozróżnienia pce
+QUEUE_SLACK_S = 2.0  # przejazd dłuższy od swobodnego o więcej niż tyle sekund ma postój w kolejce (QSim dolicza do 1 s na link)
+QUEUE_KNOT = -1.0  # knot_len węzła dojazdu do kolejki (wstawiony, nie event); statystyki i prędkość go przeskakują
+
+
+def queue_knots(kt, kx, ky, kl, ki, start, end, net):
+    """Ruch jak w QSim: auto jedzie po linku z prędkością swobodną do swojego miejsca w kolejce, potem dosuwa się do końca do chwili
+    wyjazdu z eventu. Bez tego auto w korku pełznie równo przez cały link, a auta jednego linku nachodzą na siebie.
+    Miejsce w kolejce: auta, które dojechały do końca linku wcześniej i jeszcze z niego nie wyjechały, razy QUEUE_CELL_M.
+    Dodaje jeden węzeł (knot_len = QUEUE_KNOT) w przejazdach dłuższych od swobodnego; zwraca nowe tablice i granice przejazdów."""
+    first = np.zeros(len(kt), dtype=bool)
+    first[start] = True
+    q = np.flatnonzero(~first)
+    q = q[(kl[q] > 0) & (kl[q - 1] == 0) & (ki[q] == ki[q - 1])]
+    if len(q) == 0:
+        return kt, kx, ky, kl, ki, start, end
+    e, li = q - 1, ki[q].astype(np.int64)
+    xy = net["xy"]
+    chord = np.hypot(xy[li, 2] - xy[li, 0], xy[li, 3] - xy[li, 1])
+    rem = np.hypot(kx[q].astype(np.float64) - kx[e], ky[q].astype(np.float64) - ky[e])
+    dist = net["length"][li] * np.where(chord > 0, rem / np.maximum(chord, 1e-9), 1.0)
+    v = np.maximum(net["freespeed"][li], 0.1)
+    te, tl = kt[e].astype(np.float64), kt[q].astype(np.float64)
+    ta = te + dist / v
+    big = 1e7  # czas < 1e7 s, więc klucz link*big + czas sortuje po linku, potem po czasie
+    key_a = li * big + ta
+    k = (np.searchsorted(np.sort(key_a), key_a, side="left")  # auta z wcześniejszym dojazdem (remis się nie liczy)
+         - np.searchsorted(np.sort(li * big + np.maximum(tl, ta)), key_a, side="right"))
+    late = (tl - ta > QUEUE_SLACK_S) & (dist > 0)
+    q, e, dist, k, v, te = q[late], e[late], dist[late], np.maximum(k[late], 0), v[late], te[late]
+    spot = np.maximum(dist - QUEUE_CELL_M * k, 0.0)
+    s = spot / dist
+    new_t = (te + spot / v).astype(np.float32)
+    new_x = (kx[e] + s * (kx[q].astype(np.float64) - kx[e])).astype(np.float32)
+    new_y = (ky[e] + s * (ky[q].astype(np.float64) - ky[e])).astype(np.float32)
+    shift = lambda b: b + np.searchsorted(q, b, side="left")  # noqa: E731  q rośnie; wstawienie przed q nie dotyczy początku przejazdu
+    return (
+        np.insert(kt, q, new_t), np.insert(kx, q, new_x), np.insert(ky, q, new_y),
+        np.insert(kl, q, np.float32(QUEUE_KNOT)), np.insert(ki, q, ki[q]), shift(start), shift(end),
+    )
+
+
 def build(run, log_path, origin):
     """Jeden przebieg XML. Węzły przejazdu trzymamy do jego końca, potem doklejamy zwartym blokiem.
 
@@ -358,7 +400,10 @@ def build(run, log_path, origin):
                 flush(vehicle)
     for vehicle in list(cur):
         flush(vehicle)
-    knot_t_np = as_f32(knot_t)
+    knot_t_np, knot_x_np, knot_y_np, knot_len_np, knot_link_np, track_start, track_end = queue_knots(
+        as_f32(knot_t), as_f32(knot_x), as_f32(knot_y), as_f32(knot_len), as_i32(knot_link),
+        np.asarray(track_start, dtype=np.int64), np.asarray(track_end, dtype=np.int64), net,
+    )
     for vid, a, b in zip(track_vid, track_start, track_end):
         if b <= a:
             raise CheckFailed(f"pusty przejazd {vid}")
@@ -367,14 +412,14 @@ def build(run, log_path, origin):
     return {
         "net": net,
         "knot_t": knot_t_np,
-        "knot_x": as_f32(knot_x),
-        "knot_y": as_f32(knot_y),
-        "knot_len": as_f32(knot_len),
-        "knot_link": as_i32(knot_link),
+        "knot_x": knot_x_np,
+        "knot_y": knot_y_np,
+        "knot_len": knot_len_np,
+        "knot_link": knot_link_np,
         "track_vid": track_vid,
         "track_person": track_person,
-        "track_start": np.asarray(track_start, dtype=np.int64),
-        "track_end": np.asarray(track_end, dtype=np.int64),
+        "track_start": track_start,
+        "track_end": track_end,
         "act_vid": act_vid,
         "act_t": as_f32(act_t),
         "act_kind": np.frombuffer(act_kind, dtype=np.uint8).copy(),

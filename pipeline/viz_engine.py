@@ -175,7 +175,8 @@ def pose_at(kt, kx, ky, kl, ki, t):
             break
         k -= 1
     leng = float(kl[j + 1])
-    dist = leng if leng > 0.0 else math.hypot(float(kx[j + 1]) - float(kx[j]), float(ky[j + 1]) - float(ky[j]))
+    dist = leng if leng > 0.0 and float(kl[j]) >= 0.0 else math.hypot(  # po węźle kolejki (knot_len < 0) tylko odcinek do końca linku
+       float(kx[j + 1]) - float(kx[j]), float(ky[j + 1]) - float(ky[j]))
     speed = min(dist / max(dt, DT_FLOOR), SPEED_CAP)
     return x, y, heading, speed, link
 
@@ -279,19 +280,22 @@ def link_window_stats(index, t, window, classes_on=None):
     first = np.zeros(len(kt), dtype=bool)
     first[index.knot_off[:-1]] = True
     q = np.flatnonzero(~first)
-    q = q[(kl[q] > 0) & (kl[q - 1] == 0) & (kli[q] == kli[q - 1]) & (kli[q] >= 0) & (kt[q] > np.float32(t - window)) & (kt[q] <= np.float32(t))]
+    p = np.where(kl[q - 1] < 0, q - 2, q - 1)  # wjazd na link: przed wyjazdem albo przed węzłem kolejki (viz_index.queue_knots)
+    keep = (kl[q] > 0) & (kl[p] == 0) & (kli[q] == kli[p]) & (kli[q] >= 0) & (kt[q] > np.float32(t - window)) & (kt[q] <= np.float32(t))
+    q, p = q[keep], p[keep]
     allow = _allow(index, classes_on)
     if allow is not None:
         track_of = np.repeat(np.arange(len(index.track_t0)), np.diff(index.knot_off))
-        q = q[allow[index.track_class[track_of[q]]]]
+        ok = allow[index.track_class[track_of[q]]]
+        q, p = q[ok], p[ok]
     link = kli[q].astype(np.int64)
     out["n"] = np.bincount(link, minlength=n_links)
     xy = index.link_xy.astype(np.float64)
-    near = (np.abs(index.knot_x[q - 1] - xy[link, 0]) < 1.5) & (np.abs(index.knot_y[q - 1] - xy[link, 1]) < 1.5)
-    full, link = q[near], link[near]
+    near = (np.abs(index.knot_x[p] - xy[link, 0]) < 1.5) & (np.abs(index.knot_y[p] - xy[link, 1]) < 1.5)
+    full, fp, link = q[near], p[near], link[near]
     out["nf"] = np.bincount(link, minlength=n_links)
     out["len"] = np.bincount(link, weights=kl[full].astype(np.float64), minlength=n_links)
-    out["tt"] = np.bincount(link, weights=np.maximum(kt[full].astype(np.float64) - kt[full - 1], 0.1), minlength=n_links)
+    out["tt"] = np.bincount(link, weights=np.maximum(kt[full].astype(np.float64) - kt[fp], 0.1), minlength=n_links)
     return out
 
 

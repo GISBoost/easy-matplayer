@@ -199,3 +199,17 @@ def test_road_type_drops_tu_berlin_prefix():
     assert viz_index.road_type("highway.primary|railway.tram") == "primary"
     assert viz_index.road_type("residential") == "residential"
     assert viz_index.road_type("") == ""
+
+
+def test_queue_knots_drive_at_freespeed_then_queue():
+    f32 = lambda *v: np.array(v, dtype=np.float32)  # noqa: E731
+    net = {"xy": np.array([[0.0, 0.0, 100.0, 0.0]]), "length": np.array([100.0]), "freespeed": np.array([10.0])}
+    # dwa przejazdy linku 0 (100 m, 10 m/s): A 0..100 s, B 5..110 s; plus C bez korka 0..11 s
+    kt, kx, ky, kl, ki, start, end = viz_index.queue_knots(
+        f32(0, 100, 5, 110, 0, 11), f32(0, 100, 0, 100, 0, 100), f32(0, 0, 0, 0, 0, 0), f32(0, 100, 0, 100, 0, 100),
+        np.zeros(6, dtype=np.int32), np.array([0, 2, 4]), np.array([2, 4, 6]), net,
+    )
+    assert list(start) == [0, 3, 6] and list(end) == [3, 6, 8]
+    assert (kt[1], kx[1], kl[1]) == (10, 100, viz_index.QUEUE_KNOT)  # A dojeżdża do końca w 10 s i czeka
+    assert abs(kt[4] - 14.25) < 1e-4 and kx[4] == 92.5  # B staje 7,5 m za A
+    assert list(kt[6:8]) == [0, 11]  # C bez postoju

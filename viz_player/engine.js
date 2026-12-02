@@ -142,7 +142,7 @@ class Engine {
           if (dx !== 0 || dy !== 0) { heading = Math.atan2(dy, dx); break; }
         }
         const len = kl[j + 1];
-        const dist = len > 0 ? len : Math.hypot((kx[j + 1] - kx[j]) * cosLat, ky[j + 1] - ky[j]) * M_PER_DEG;
+        const dist = len > 0 && kl[j] >= 0 ? len : Math.hypot((kx[j + 1] - kx[j]) * cosLat, ky[j + 1] - ky[j]) * M_PER_DEG;
         speed = Math.min(dist / Math.max(dt, DT_FLOOR), SPEED_CAP);
       }
       let lon = this.lon0 + dlon, lat = this.lat0 + dlat;
@@ -219,14 +219,16 @@ class Engine {
         if (!on[tr.cls[id]] || tr.t1[id] < lo || tr.t0[id] > hi) continue;
         for (let q = off[j] + 1; q < off[j + 1]; q++) {
           const te = kt[q];
-          if (te <= lo || te > hi || te < c0 || te >= c1 || kl[q] <= 0 || kl[q - 1] !== 0) continue;   // wyjazd po wjeździe (nie po innym wyjeździe)
+          if (te <= lo || te > hi || te < c0 || te >= c1 || kl[q] <= 0) continue;
+          const p = kl[q - 1] < 0 ? q - 2 : q - 1;   // wjazd: przed wyjazdem albo przed węzłem kolejki (knot_len < 0, viz_index.queue_knots)
+          if (p < off[j] || kl[p] !== 0) continue;   // wyjazd po wjeździe (nie po innym wyjeździe)
           const l = ki[q];
-          if (l < 0 || l !== ki[q - 1]) continue;
+          if (l < 0 || l !== ki[p]) continue;
           o.n[l]++;
-          if (Math.abs(this.lon0 + kx[q - 1] - ll[4 * l]) < tolX && Math.abs(this.lat0 + ky[q - 1] - ll[4 * l + 1]) < tol) {
+          if (Math.abs(this.lon0 + kx[p] - ll[4 * l]) < tolX && Math.abs(this.lat0 + ky[p] - ll[4 * l + 1]) < tol) {
             o.nf[l]++;
             o.len[l] += kl[q];
-            o.tt[l] += Math.max(te - kt[q - 1], 0.1);
+            o.tt[l] += Math.max(te - kt[p], 0.1);
           }
         }
       }

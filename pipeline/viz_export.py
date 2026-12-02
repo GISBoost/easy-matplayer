@@ -139,6 +139,7 @@ def build(run_dir, out=None, chunk_sec=CHUNK_SEC):
         sel = np.flatnonzero((t0 < c1) & (t1 >= c0)).astype(np.int64)
         lo, hi = a["knot_off"][sel].astype(np.int64), a["knot_off"][sel + 1].astype(np.int64) - 1
         first_k = np.maximum(np.searchsorted(knot_key, sel * KEY_STEP + c0, side="right") - 1, lo)
+        first_k = np.where((a["knot_len"][first_k] < 0) & (first_k > lo), first_k - 1, first_k)  # z węzłem kolejki bierz też wjazd na link (statystyki)
         last_k = np.minimum(np.searchsorted(knot_key, sel * KEY_STEP + c1, side="left"), hi)
         idx, off = _gather(first_k, np.maximum(last_k, first_k))
         data = {

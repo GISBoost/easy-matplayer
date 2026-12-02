@@ -10,6 +10,7 @@ import json
 import mimetypes
 import os
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -26,6 +27,18 @@ from viz_player.paths import DATA, RES as ROOT, RUNS
 from viz_player.player import Player, clock, note, pick_ident, save_pbf, save_state, saved_pbf, saved_run, scaled
 
 import viz_engine  # po viz_player.player: ten moduł dodaje pipeline/ do sys.path
+
+def http_port(prefer=42001):
+    """Port serwera pywebview: stały 42001 (ten sam origin, więc localStorage zostaje), a gdy zajęty, np. przez drugie okno, dowolny wolny."""
+    for port in (prefer, 0):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return s.getsockname()[1]
+            except OSError:
+                continue
+    return None
+
 
 SERVICES = DATA / "viz_player_services.json"
 RASTERS = DATA / "viz_player_rasters"
@@ -921,7 +934,7 @@ def smoke(run):
     storage = DATA / "viz_player_webview"
     storage.mkdir(parents=True, exist_ok=True)
     webview.start(
-        body, gui="edgechromium", private_mode=False, http_server=True,
+        body, gui="edgechromium", private_mode=False, http_server=True, http_port=http_port(),
         storage_path=str(storage), user_agent=APP_NAME,
     )
     if not result.get("ok"):
@@ -993,7 +1006,7 @@ def serve(run, explicit=False):
     storage = DATA / "viz_player_webview"
     storage.mkdir(parents=True, exist_ok=True)
     webview.start(
-        kick, gui="edgechromium", private_mode=False, http_server=True,
+        kick, gui="edgechromium", private_mode=False, http_server=True, http_port=http_port(),
         storage_path=str(storage), user_agent=APP_NAME,
     )
     return 0
