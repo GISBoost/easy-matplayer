@@ -21,7 +21,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -36,6 +36,24 @@ jobs:
           gh release download "${{ github.event.inputs.tag }}" --pattern 'easy-matplayer-demo-kutno.zip' --dir runs
           unzip -q runs/easy-matplayer-demo-kutno.zip -d runs/unzipped
           mv runs/unzipped/easy-matplayer-demo/demo-kutno runs/demo-kutno
+
+      # Gotowe wyniki TU Berlin (bez liczenia MATSim): .xml.gz przepakowane do .zst, obok wycinek OSM z Geofabrik (budynki).
+      - name: Download Berlin and Kelheim runs
+        run: |
+          set -euo pipefail
+          S=https://svn.vsp.tu-berlin.de/repos/public-svn/matsim/scenarios/countries/de
+          G=https://download.geofabrik.de/europe/germany
+          fetch() {  # <id> <prefiks plików runu> <plik OSM>
+            mkdir -p "runs/$1"
+            for f in events network plans; do
+              curl -sfL --retry 3 "$2output_$f.xml.gz" | gunzip | zstd -q -o "runs/$1/output_$f.xml.zst"
+            done
+            curl -sfL --retry 3 -o "runs/$1/output_config.xml" "$2output_config.xml"
+            curl -sfL --retry 3 -o "runs/$1/osm.pbf" "$3"
+            ls -la "runs/$1"
+          }
+          fetch berlin-1pct $S/berlin/berlin-v6.4/output/berlin-v6.4-1pct/013. $G/berlin-latest.osm.pbf
+          fetch kelheim-10pct $S/kelheim/kelheim-v3.0/output/10pct/kelheim-v3.0-10pct. $G/bayern/niederbayern-latest.osm.pbf
 
       - name: Build site
         run: |

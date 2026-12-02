@@ -99,8 +99,14 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def road_type(raw):
+    """Typ linku jak w Kutnie: sieci TU Berlin (Berlin, Kelheim) piszą highway.primary, a link z tramwajem highway.primary|railway.tram."""
+    first = raw.split("|")[0]
+    return first[len("highway."):] if first.startswith("highway.") else raw
+
+
 def field(line, name):
-    key = f'{name}="'
+    key = f' {name}="'  # spacja: y=" jest też końcem facility=" (Berlin, Kelheim)
     i = line.find(key)
     if i < 0:
         return None
@@ -214,7 +220,7 @@ def read_network(path, origin):
             freespeed.append(float(a["freespeed"]))
             capacity.append(float(a.get("capacity", "nan")))
             lanes.append(float(a.get("permlanes", "nan")))
-            types.append(next((x.text or "" for x in el.iter("attribute") if x.get("name") == "type"), ""))
+            types.append(road_type(next((x.text or "" for x in el.iter("attribute") if x.get("name") == "type"), "")))
         el.clear()
     names = sorted(set(types))
     if len(names) > 255:
@@ -316,9 +322,10 @@ def build(run, log_path, origin):
             if li is None:
                 raise CheckFailed(f"czynność na nieznanym linku {link_id}")
             raw_x, raw_y = field(line, "x"), field(line, "y")
-            if raw_x is None or raw_y is None:
-                raise CheckFailed(f"czynność bez x/y: {line.strip()[:180]}")
-            x, y = float(raw_x) - origin[0], float(raw_y) - origin[1]
+            if raw_x is None or raw_y is None:  # MATSim pomija x/y, gdy czynność zna tylko link (część czynności w Berlinie): środek linku
+                x, y = (xy[li][0] + xy[li][2]) / 2, (xy[li][1] + xy[li][3]) / 2
+            else:
+                x, y = float(raw_x) - origin[0], float(raw_y) - origin[1]
             act_vid.append(person)
             act_t.append(t)
             act_kind.append(1 if typ == "actstart" else 0)

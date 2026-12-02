@@ -30,7 +30,7 @@ Podziały licencji w demo (CC BY dla wyników i planów, ODbL dla danych z OSM) 
 
 ## 4. Runy innych autorów
 
-Program otwiera dowolny run MATSim zapisany w `.xml.zst`. Runy i scenariusze innych autorów mają własne licencje (np. Kelheim i Wiedeń 2023.2: CC BY-NC 4.0, użytek niekomercyjny; Berlin: CC BY 4.0). **Nie dołączamy ich do wydań ani do tego repozytorium.** Wolno je otwierać na własnym komputerze zgodnie z ich licencją. Lista i odnośniki: [docs/viz/README_pl.md](docs/viz/README_pl.md).
+Program otwiera dowolny run MATSim zapisany w `.xml.zst`. Runy i scenariusze innych autorów mają własne licencje (np. Kelheim i Wiedeń 2023.2: CC BY-NC 4.0, użytek niekomercyjny; Berlin: CC BY 4.0). **Nie dołączamy ich do wydań ani do tego repozytorium.** Strona `gisboost.github.io/easy-matplayer/` pokazuje Berlin v6.4 1% (CC BY 4.0) i Kelheim v3.0 10% (CC BY-NC 4.0, strona jest niekomercyjna). Dane pobiera workflow przy budowie strony z serwera TU Berlin, a autor i licencja są przy karcie scenariusza. Wolno je otwierać na własnym komputerze zgodnie z ich licencją. Lista i odnośniki: [docs/viz/README_pl.md](docs/viz/README_pl.md).
 
 ## 5. Podkłady mapowe
 

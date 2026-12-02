@@ -32,7 +32,7 @@ The licence split in the demo (CC BY for results and plans, ODbL for OSM data) d
 
 ## 4. Runs by other authors
 
-The program opens any MATSim run saved as `.xml.zst`. Runs and scenarios by other authors have their own licences (for example Kelheim and Vienna 2023.2: CC BY-NC 4.0, non-commercial use only; Berlin: CC BY 4.0). **We do not include them in releases or in this repository.** You may open them on your own computer according to their licence. List and links: [docs/viz/README.md](docs/viz/README.md).
+The program opens any MATSim run saved as `.xml.zst`. Runs and scenarios by other authors have their own licences (for example Kelheim and Vienna 2023.2: CC BY-NC 4.0, non-commercial use only; Berlin: CC BY 4.0). **We do not include them in releases or in this repository.** The website `gisboost.github.io/easy-matplayer/` shows Berlin v6.4 1% (CC BY 4.0) and Kelheim v3.0 10% (CC BY-NC 4.0, the site is non-commercial). The workflow downloads them from the TU Berlin server when it builds the site, and the author and licence are shown on the scenario card. You may open them on your own computer according to their licence. List and links: [docs/viz/README.md](docs/viz/README.md).
 
 ## 5. Base maps
 

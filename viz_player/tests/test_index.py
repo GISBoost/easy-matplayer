@@ -188,3 +188,14 @@ def test_reuse_meta_rejects_index_built_with_other_crs(tmp_path):
     args = (viz, "e", "n", "s", None, (1.0, 2.0))
     assert viz_index.reuse_meta(*args, ("EPSG:3857", False)) is not None
     assert viz_index.reuse_meta(*args, ("EPSG:2180", True)) is None, "config dopisany po zbudowaniu indeksu: przebudowa"
+
+
+def test_field_does_not_match_inside_another_attribute():
+    line = '<event time="0.0" type="actend" person="p" facility="f1" link="l" x="1.5" y="2.5" actType="w" />'
+    assert viz_index.field(line, "y") == "2.5"
+
+
+def test_road_type_drops_tu_berlin_prefix():
+    assert viz_index.road_type("highway.primary|railway.tram") == "primary"
+    assert viz_index.road_type("residential") == "residential"
+    assert viz_index.road_type("") == ""

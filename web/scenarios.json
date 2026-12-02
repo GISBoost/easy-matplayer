@@ -8,5 +8,25 @@
     },
     "flash_off": ["tlo_start", "tlo_end"],
     "license": "CC BY 4.0 (wyniki, plany GUS), ODbL 1.0 (OpenStreetMap)"
+  },
+  {
+    "id": "berlin-1pct",
+    "title": {"pl": "Berlin, 1% mieszkańców", "en": "Berlin, 1% of residents"},
+    "desc": {
+      "pl": "Jedna doba ruchu w Berlinie i Brandenburgii (MATSim Open Berlin v6.4, TU Berlin): 53 tys. przejazdów aut, 3,5 tys. ciężarówek i 78 tys. kursów transportu publicznego (ten jeździ w 100%).",
+      "en": "One day of traffic in Berlin and Brandenburg (MATSim Open Berlin v6.4, TU Berlin): 53k car trips, 3.5k truck trips and 78k public transport runs (these run at 100%)."
+    },
+    "bounds": [[52.33, 13.08], [52.68, 13.76]],
+    "license": "CC BY 4.0 (MATSim Open Berlin, TU Berlin VSP), ODbL 1.0 (OpenStreetMap)"
+  },
+  {
+    "id": "kelheim-10pct",
+    "title": {"pl": "Kelheim, 10% mieszkańców", "en": "Kelheim, 10% of residents"},
+    "desc": {
+      "pl": "Jedna doba ruchu w powiecie Kelheim w Bawarii (MATSim Kelheim v3.0, TU Berlin): 39 tys. przejazdów aut, 0,7 tys. ciężarówek i 70 tys. kursów transportu publicznego (ten jeździ w 100%).",
+      "en": "One day of traffic in the Kelheim district, Bavaria (MATSim Kelheim v3.0, TU Berlin): 39k car trips, 0.7k truck trips and 70k public transport runs (these run at 100%)."
+    },
+    "bounds": [[48.72, 11.62], [49.0, 12.15]],
+    "license": "CC BY-NC 4.0 (MATSim Kelheim, TU Berlin VSP, tylko użytek niekomercyjny), ODbL 1.0 (OpenStreetMap)"
   }
 ]

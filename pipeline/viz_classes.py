@@ -23,7 +23,11 @@ KNOWN = {
     "outbound": ("wyjeżdżający", False),
     "tlo": ("tło lekkie", False),
     "ciezkie": ("ciężkie", True),
+    "person": ("osoby", False),  # subpopulation w scenariuszach TU Berlin (Berlin, Kelheim)
+    "freight": ("towarowe", True),
+    "pt": ("transport publiczny", True),
 }
+PT_PREFIX = "pt_"  # kierowca pojazdu PT w MATSim (TransitDriverStarts), nie ma go w planach; PT nie skaluje się z próbką
 LETTER_KEY = {"r": "resident", "c": "commuter", "o": "outbound", "t": "tlo", "h": "ciezkie"}
 _ATTR = re.compile(r'<attribute name="([^"]+)"[^>]*>([^<]*)</attribute>')
 _ID = re.compile(r'<person id="([^"]+)"')
@@ -59,6 +63,8 @@ def read_person_classes(run_dir):
 def class_key(person, vehicle, by_person):
     if by_person is not None and person in by_person:
         return by_person[person]
+    if person and person.startswith(PT_PREFIX):
+        return "pt"
     for ident in (person, vehicle):
         key = LETTER_KEY.get(ident[:1]) if ident else None
         if key:

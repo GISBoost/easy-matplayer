@@ -20,12 +20,14 @@ def dir_mb(path):
     return round(sum(f.stat().st_size for f in Path(path).rglob("*") if f.is_file()) / 1e6)
 
 
-def build_scenario(run, dest, work, flash_off=()):
+def build_scenario(run, dest, work, flash_off=(), bounds=None):
     """boot.<lang>.json dla obu języków (nazwy klas i komunikaty powstają przy otwarciu), dane raz."""
     from viz_player import i18n
-    from viz_player.player import Player
+    from viz_player.player import Player, save_pbf
 
     dest = Path(dest)
+    pbf = Path(run) / "osm.pbf"  # wycinek OSM obok runu (budynki, łamane drogi); bez niego szukanie w data/raw/osm
+    save_pbf(pbf if pbf.is_file() else None)
     for lang in ("en", "pl"):
         i18n.set_lang(lang)
         player = Player()
@@ -37,6 +39,8 @@ def build_scenario(run, dest, work, flash_off=()):
         dest.mkdir(parents=True, exist_ok=True)
         boot = json.loads((tmp / "boot.json").read_text(encoding="utf-8"))
         boot["flashOff"] = list(flash_off)  # typy aktywności bez błysku na starcie (scenariusz strony; w aplikacji wszystkie włączone)
+        if bounds:  # [[s, w], [n, e]] widoku startowego, gdy sieć sięga daleko poza miasto (kolej dalekobieżna w Kelheim i Berlinie)
+            boot["bounds"] = bounds
         (dest / f"boot.{lang}.json").write_text(json.dumps(boot, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         if lang == "en":
             for f in tmp.glob("*.bin"):
@@ -68,7 +72,7 @@ def main(runs, out):
             if not run.is_dir():
                 print(f"pomijam {s['id']}: brak folderu {run}")
                 continue
-            build_scenario(run, out / "s" / s["id"], work, s.get("flash_off", ()))
+            build_scenario(run, out / "s" / s["id"], work, s.get("flash_off", ()), s.get("bounds"))
             s["size_mb"] = dir_mb(out / "s" / s["id"])
             built.append(s)
             print(f"{s['id']}: {s['size_mb']} MB")

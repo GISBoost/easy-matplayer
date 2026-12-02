@@ -20,7 +20,7 @@ Interfejs startuje po angielsku (wersja angielska tej instrukcji: [README.md](RE
 
 ## Inne publiczne scenariusze MATSim
 
-Nie dołączamy ich do wydania (każdy ma własną licencję). Pobierz sam i wskaż folder z wynikami; program wymaga plików `.xml.zst`, więc wyniki w `.xml.gz` trzeba przepakować (patrz niżej). Układ współrzędnych sieci program czyta z `output_config.xml` runu (`coordinateSystem`, kod EPSG); bez wpisu albo z wartością inną niż kod EPSG (MATSim domyślnie wpisuje `Atlantis`) przyjmuje EPSG:3857 (współrzędne jako metry Web Mercator), więc run się otwiera, ale ruch może leżeć w złym miejscu na mapie. Przetestowany jest Wiedeń (EPSG:3416); Berlin i Kelheim (EPSG:25832) nie były otwierane. Budynki i łamane drogi z OSM są liczone dla obszaru sieci, więc przy bardzo dużych sieciach potrzebny jest plik OSM obejmujący ten obszar.
+Nie dołączamy ich do wydania (każdy ma własną licencję). Pobierz sam i wskaż folder z wynikami; program wymaga plików `.xml.zst`, więc wyniki w `.xml.gz` trzeba przepakować (patrz niżej). Układ współrzędnych sieci program czyta z `output_config.xml` runu (`coordinateSystem`, kod EPSG); bez wpisu albo z wartością inną niż kod EPSG (MATSim domyślnie wpisuje `Atlantis`) przyjmuje EPSG:3857 (współrzędne jako metry Web Mercator), więc run się otwiera, ale ruch może leżeć w złym miejscu na mapie. Przetestowane są Wiedeń (EPSG:3416) oraz Berlin v6.4 1% i Kelheim v3.0 10% (EPSG:25832, smoke 2026-12-02). Kursy transportu publicznego (kierowcy `pt_*`) mają własną klasę, bo jeżdżą w 100% niezależnie od próbki. Budynki i łamane drogi z OSM są liczone dla obszaru sieci, więc przy bardzo dużych sieciach potrzebny jest plik OSM obejmujący ten obszar.
 
 | scenariusz | gdzie | licencja danych |
 |---|---|---|

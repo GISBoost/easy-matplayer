@@ -8,6 +8,7 @@ Testy: uv run --group viz pytest viz_player/tests
 import base64
 import json
 import mimetypes
+import os
 import shutil
 import sys
 import threading
@@ -401,7 +402,7 @@ def _smoke_osm(window, js):
         if "nie pokrywa" not in curves_text and "brak origid" not in curves_text and "w pliku OSM 0 z" not in curves_text:  # druga wersja: wynik z cache
             return f"osm: brak komunikatu o pokryciu: {curves_text!r}"
         buildings_note = str(js("boot.buildingsNote"))
-        if not buildings_note.startswith("budynki 1:"):
+        if not buildings_note.startswith("budynki 1:") and "nie ma budynków w obszarze sieci" not in buildings_note:  # run spoza Kutna: plik go nie pokrywa
             return f"osm: budynek z malutkiego pliku: {buildings_note!r}"
         if js("document.getElementById('osm-clear').hidden"):
             return "osm: brak przycisku „zapomnij plik”"
@@ -522,6 +523,7 @@ def smoke(run):
     window = webview.create_window(
         f"{APP_NAME} smoke", url=str(player.write_site()), js_api=api,
         width=1440, height=900, background_color="#121418", text_select=True,
+        **({"x": -20000, "y": -20000} if os.environ.get("EASY_MATPLAYER_SMOKE_OFFSCREEN") else {}),  # poza ekranem, nie zasłania pracy; minimalizacja wstrzymałaby rysowanie
     )
     api.attach(window)
     shot = player.run_dir / "viz" / "smoke.png"

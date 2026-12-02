@@ -44,10 +44,11 @@ Adres odtwarzacza: `player/?run=<id>`. Bez `?run` klient działa jak w aplikacji
 - [ ] W3. (osobno, nie teraz) Panel zaznaczenia w JS: eksport czynności osób i oś czasu.
 - [x] W4. (napisany, nie uruchomiony na GitHubie) Workflow `web_pages.yml` (GitHub Pages): ręczny start, pobiera zip demo z wydania, buduje `web/`, publikuje. **Włączenie Pages w ustawieniach repo i push robi właściciel.**
 - [x] W5. Karta w `mapy-analizy` (index, README, i18n) z linkiem na `gisboost.github.io/easy-matplayer/`.
+- [x] W6. (2026-12-02) Berlin v6.4 1% i Kelheim v3.0 10% w `web/scenarios.json`. `web_pages.yml` pobiera gotowe wyniki z SVN TU Berlin (bez liczenia MATSim), przepakowuje `.xml.gz` do `.zst` i bierze wycinek OSM z Geofabrik (`<run>/osm.pbf`, budynki). Pole `bounds` ustawia widok startowy, bo sieci obejmują kolej dalekobieżną w całych Niemczech. Rozmiary: Berlin 369 MB, Kelheim 249 MB, razem z Kutnem ok. 690 MB (limit Pages 1 GB).
 
 ## Ograniczenia i ryzyka
 
-- Do publicznego hostingu tylko dane z prawem redystrybucji (demo Kutno: CC BY / ODbL, po potwierdzeniu właściciela, patrz `LICENSE-DATA.md`). Wiedeń i Kelheim (CC BY-NC) nie trafiają na stronę.
+- Do publicznego hostingu tylko dane z prawem redystrybucji (demo Kutno: CC BY / ODbL, po potwierdzeniu właściciela, patrz `LICENSE-DATA.md`). Wiedeń (CC BY-NC) nie trafia na stronę. **Kelheim (CC BY-NC 4.0) jest na stronie z decyzji właściciela z 2026-12-02** (strona jest niekomercyjna, licencja i autor przy karcie). Berlin: CC BY 4.0.
 - Pages nie gwarantuje kompresji plików `.bin`. Rozmiar to 73 MB na scenariusz (limit witryny 1 GB), a pobierany jest tylko oglądany fragment. Do zmierzenia po pierwszym wdrożeniu.
 - WebGL2 jest wymagany (komunikat jak w aplikacji). Wydajność mierzona tylko na GPU właściciela.
 - Pozycje aut są syntetyczne (id osób nie są danymi osobowymi), do potwierdzenia przez właściciela przed publikacją.
