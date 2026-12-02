@@ -45,7 +45,7 @@ jobs:
           G=https://download.geofabrik.de/europe/germany
           fetch() {  # <id> <prefiks plików runu> <plik OSM>
             mkdir -p "runs/$1"
-            for f in events network plans; do
+            for f in events network plans vehicles; do  # vehicles: maximumVelocity ciężarówek, bez niego fałszywe postoje (issue #1)
               curl -sfL --retry 3 "$2output_$f.xml.gz" | gunzip | zstd -q -o "runs/$1/output_$f.xml.zst"
             done
             curl -sfL --retry 3 -o "runs/$1/output_config.xml" "$2output_config.xml"

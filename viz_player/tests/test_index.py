@@ -231,6 +231,40 @@ def test_no_queue_stop_where_the_road_just_continues():
     assert (kt[3], kx[3], kl[3]) == (10, 100, viz_index.QUEUE_KNOT)  # B: dojeżdża w 10 s i czeka na skrzyżowaniu
 
 
+def test_no_queue_stop_for_vehicle_at_its_own_max_speed():
+    # Issue #1: QSim liczy przejazd swobodny jako length / min(freespeed, maximumVelocity pojazdu). Ciężarówka 80 km/h (22,2222 m/s)
+    # na linku 133 km/h jedzie bez kolejki, a indeks liczący samą freespeed widział opóźnienie i wstawiał postój przed skrzyżowaniem.
+    f32 = lambda *v: np.array(v, dtype=np.float32)  # noqa: E731
+    net = {"xy": np.array([[0.0, 0.0, 244.0, 0.0]]), "length": np.array([244.0]), "freespeed": np.array([36.944]),
+           "end_junction": np.array([True])}
+    # ciężarówka i osobowe: ten sam przejazd 0..11 s (244 m / 22,2222 m/s = 10,98 s)
+    kt, kx, ky, kl, ki, start, end = viz_index.queue_knots(
+        f32(0, 11, 100, 111), f32(0, 244, 0, 244), f32(0, 0, 0, 0), f32(0, 244, 0, 244),
+        np.zeros(4, dtype=np.int32), np.array([0, 2]), np.array([2, 4]), net, track_vmax=np.array([22.2222, np.inf]),
+    )
+    assert list(start) == [0, 2] and list(end) == [2, 5]
+    assert list(kl[0:2]) == [0, 244]  # ciężarówka: bez postoju
+    assert kl[3] == viz_index.QUEUE_KNOT  # osobowe: 11 s zamiast 6,6 s, czeka na skrzyżowaniu
+
+
+def test_read_vehicle_max_speeds(tmp_path):
+    import zstandard
+    xml = """<vehicleDefinitions>
+	<vehicleType id="car">
+		<passengerCarEquivalents pce="1.0"/>
+	</vehicleType>
+	<vehicleType id="ciezki">
+		<maximumVelocity meterPerSecond="22.2222"/>
+	</vehicleType>
+	<vehicle id="c1" type="car"/>
+	<vehicle id="h1" type="ciezki"/>
+</vehicleDefinitions>
+"""
+    path = tmp_path / "output_vehicles.xml.zst"
+    path.write_bytes(zstandard.ZstdCompressor().compress(xml.encode()))
+    assert viz_index.read_vehicle_vmax(path) == {"h1": 22.2222}  # bez limitu = brak wpisu (prędkość nieograniczona)
+
+
 def test_junction_ends_counts_neighbour_nodes():
     # węzły: 0 -1- 2 (droga dwukierunkowa przez 1), 2 rozwidla się na 3 i 4; link jednokierunkowy 4 -> 5
     frm = np.array([0, 1, 1, 2, 2, 3, 2, 4, 4])

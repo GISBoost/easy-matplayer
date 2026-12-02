@@ -41,6 +41,7 @@ import viz_classes
 
 EVENTS_NAME = "output_events.xml.zst"
 NETWORK_NAME = "output_network.xml.zst"
+VEHICLES_NAME = "output_vehicles.xml.zst"  # maximumVelocity typów pojazdów (QSim: przejazd swobodny length / min(freespeed, vmax))
 CONFIG_NAME = "output_config.xml"
 BUCKET_SEC = 60
 WIN0, WIN1 = 6 * 3600.0, 9 * 3600.0
@@ -285,6 +286,22 @@ QUEUE_SLACK_S = 2.0  # przejazd dłuższy od swobodnego o więcej niż tyle seku
 QUEUE_KNOT = -1.0  # knot_len węzła dojazdu do kolejki (wstawiony, nie event); statystyki i prędkość go przeskakują
 
 
+def read_vehicle_vmax(path):
+    """{id pojazdu: maximumVelocity m/s} z output_vehicles.xml.zst. Pojazd typu bez limitu nie ma wpisu (QSim: prędkość bez limitu)."""
+    type_v, vmax, cur = {}, {}, None
+    with path.open("rb") as raw:
+        for line in io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(raw), encoding="utf-8"):
+            if "<vehicleType " in line:
+                cur = field(line, "id")
+            elif "<maximumVelocity " in line and cur is not None:
+                type_v[cur] = float(field(line, "meterPerSecond"))
+            elif "<vehicle " in line:
+                v = type_v.get(field(line, "type"))
+                if v is not None:
+                    vmax[field(line, "id")] = v
+    return vmax
+
+
 def junction_ends(frm, to):
     """Czy link kończy się na skrzyżowaniu: węzeł końcowy ma więcej niż dwóch sąsiadów (linki w obie strony liczą się raz).
     Dwóch sąsiadów to zwykła kontynuacja drogi (np. podział OSM na prostej), jeden to ślepy koniec."""
@@ -294,13 +311,15 @@ def junction_ends(frm, to):
     return degree[to] > 2
 
 
-def queue_knots(kt, kx, ky, kl, ki, start, end, net):
+def queue_knots(kt, kx, ky, kl, ki, start, end, net, track_vmax=None):
     """Ruch jak w QSim: auto jedzie po linku z prędkością swobodną do swojego miejsca w kolejce, potem dosuwa się do końca do chwili
     wyjazdu z eventu. Bez tego auto w korku pełznie równo przez cały link, a auta jednego linku nachodzą na siebie.
     Miejsce w kolejce: auta, które dojechały do końca linku wcześniej i jeszcze z niego nie wyjechały, razy QUEUE_CELL_M.
     Dodaje jeden węzeł (knot_len = QUEUE_KNOT) w przejazdach dłuższych od swobodnego; zwraca nowe tablice i granice przejazdów.
     Postój jest tylko na końcu linku przy skrzyżowaniu (net["end_junction"]; brak klucza = wszędzie). Na zwykłej kontynuacji drogi
-    opóźnienie to zwykle odstęp z przepustowości próbki (np. 24 s za ciężarówką pce 2,5 przy 25%), więc auto jedzie równo cały link."""
+    opóźnienie to zwykle odstęp z przepustowości próbki (np. 24 s za ciężarówką pce 2,5 przy 25%), więc auto jedzie równo cały link.
+    track_vmax: maximumVelocity pojazdu każdego przejazdu (inf = bez limitu). Prędkość swobodna jak w QSim: min(freespeed, vmax);
+    bez tego ciężarówka 80 km/h na linku 133 km/h wyglądała na opóźnioną i stawała przed skrzyżowaniem (issue #1)."""
     first = np.zeros(len(kt), dtype=bool)
     first[start] = True
     q = np.flatnonzero(~first)
@@ -312,7 +331,10 @@ def queue_knots(kt, kx, ky, kl, ki, start, end, net):
     chord = np.hypot(xy[li, 2] - xy[li, 0], xy[li, 3] - xy[li, 1])
     rem = np.hypot(kx[q].astype(np.float64) - kx[e], ky[q].astype(np.float64) - ky[e])
     dist = net["length"][li] * np.where(chord > 0, rem / np.maximum(chord, 1e-9), 1.0)
-    v = np.maximum(net["freespeed"][li], 0.1)
+    v = net["freespeed"][li]
+    if track_vmax is not None:
+        v = np.minimum(v, np.asarray(track_vmax, dtype=np.float64)[np.searchsorted(start, q, side="right") - 1])
+    v = np.maximum(v, 0.1)
     te, tl = kt[e].astype(np.float64), kt[q].astype(np.float64)
     ta = te + dist / v
     big = 1e7  # czas < 1e7 s, więc klucz link*big + czas sortuje po linku, potem po czasie
@@ -416,9 +438,15 @@ def build(run, log_path, origin):
                 flush(vehicle)
     for vehicle in list(cur):
         flush(vehicle)
+    vmax = {}
+    if (run / VEHICLES_NAME).exists():
+        vmax = read_vehicle_vmax(run / VEHICLES_NAME)
+    else:
+        log_to(log_path, f"UWAGA brak {VEHICLES_NAME}: postoje w kolejce bez limitów prędkości pojazdów (ciężarówki mogą stawać bez powodu)")
+    track_vmax = np.asarray([vmax.get(v, np.inf) for v in track_vid], dtype=np.float64)
     knot_t_np, knot_x_np, knot_y_np, knot_len_np, knot_link_np, track_start, track_end = queue_knots(
         as_f32(knot_t), as_f32(knot_x), as_f32(knot_y), as_f32(knot_len), as_i32(knot_link),
-        np.asarray(track_start, dtype=np.int64), np.asarray(track_end, dtype=np.int64), net,
+        np.asarray(track_start, dtype=np.int64), np.asarray(track_end, dtype=np.int64), net, track_vmax,
     )
     for vid, a, b in zip(track_vid, track_start, track_end):
         if b <= a:
@@ -701,7 +729,7 @@ def _validate(run, index_path, log_path, idx, origin, table, by_person):
     return stats, class_counts, size
 
 
-def write_meta(path, run, ev_sha, net_sha, script_sha, plans_sha, origin, arrays, info, stats, class_counts, size, build_sec):
+def write_meta(path, run, ev_sha, net_sha, script_sha, plans_sha, origin, arrays, info, stats, class_counts, size, build_sec, vehicles_sha=None):
     meta = {
         "format": FORMAT,
         "checked": True,
@@ -733,6 +761,7 @@ def write_meta(path, run, ev_sha, net_sha, script_sha, plans_sha, origin, arrays
         "classes": info["classes"],
         "class_source": info["class_source"],
         "plans_sha256": plans_sha,
+        "vehicles_sha256": vehicles_sha,
         "type_legend": info["type_legend"],
         "act_type_legend": info["act_type_legend"],
         "source_run": info["source_run"],
@@ -785,6 +814,8 @@ def _run(run_dir):
     script_sha = sha256_file(Path(__file__).with_suffix(".py")) + sha256_file(Path(viz_classes.__file__).with_suffix(".py"))  # w paczce PyInstaller __file__ wskazuje nieistniejący .pyc; źródła .py leżą obok jako dane (viz_player/easy-matplayer.spec)
     plans = run_dir / viz_classes.PLANS_NAME
     plans_sha = sha256_file(plans) if plans.exists() else None
+    vehicles = run_dir / VEHICLES_NAME
+    veh_sha = sha256_file(vehicles) if vehicles.exists() else None
     log_to(log_path, f"sha256 sec={time.perf_counter() - hash_t:.1f}")
     try:
         origin = network_origin(network)
@@ -793,6 +824,8 @@ def _run(run_dir):
         return 1
     log_to(log_path, f"origin={origin[0]:.0f},{origin[1]:.0f}")
     cached = reuse_meta(viz, ev_sha, net_sha, script_sha, plans_sha, origin, crs_info(run_dir))
+    if cached is not None and cached.get("vehicles_sha256") != veh_sha:  # plik pojazdów dopisany albo zmieniony: inne postoje w kolejce
+        cached = None
     if cached is not None:
         log_to(log_path, f"reuse tracks={cached['n_tracks']} knots={cached['n_knots']} sec={time.perf_counter() - t0:.1f}")
         return 0
@@ -808,7 +841,7 @@ def _run(run_dir):
         stats, class_counts, size = validate(run_dir, index_path, log_path, origin, info["classes"], by_person)
         PROG.phase("Zapisuję opis runu", 0.97, 1.0)
         write_meta(meta_path, run_dir, ev_sha, net_sha, script_sha, plans_sha, origin, arrays, info, stats, class_counts, size,
-                   time.perf_counter() - t0)
+                   time.perf_counter() - t0, veh_sha)
         log_to(
             log_path,
             f"wrote {index_path.name} bytes={size} knots={len(arrays['knot_t'])} "

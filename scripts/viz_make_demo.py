@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NEEDED = ("output_events.xml.zst", "output_network.xml.zst", "output_plans.xml.zst", "output_config.xml")  # config: układ współrzędnych i próbka
+NEEDED = ("output_events.xml.zst", "output_network.xml.zst", "output_plans.xml.zst", "output_config.xml", "output_vehicles.xml.zst")  # config: układ współrzędnych i próbka; vehicles: limity prędkości (issue #1)
 TOP = "easy-matplayer-demo"
 README = """easy-matplayer: runy demo
 
