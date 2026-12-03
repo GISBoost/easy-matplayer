@@ -255,6 +255,7 @@ def test_read_vehicle_max_speeds(tmp_path):
 	</vehicleType>
 	<vehicleType id="ciezki">
 		<maximumVelocity meterPerSecond="22.2222"/>
+		<passengerCarEquivalents pce="2.5"/>
 	</vehicleType>
 	<vehicle id="c1" type="car"/>
 	<vehicle id="h1" type="ciezki"/>
@@ -262,7 +263,45 @@ def test_read_vehicle_max_speeds(tmp_path):
 """
     path = tmp_path / "output_vehicles.xml.zst"
     path.write_bytes(zstandard.ZstdCompressor().compress(xml.encode()))
-    assert viz_index.read_vehicle_vmax(path) == {"h1": 22.2222}  # bez limitu = brak wpisu (prędkość nieograniczona)
+    vmax, pce = viz_index.read_vehicles(path)
+    assert vmax == {"h1": 22.2222}  # bez limitu = brak wpisu (prędkość nieograniczona)
+    assert pce == {"h1": 2.5}  # pce 1 = brak wpisu
+
+
+def test_lone_car_behind_flow_headway_slows_down_instead_of_stopping():
+    # Próbka 25%: link 1500 poj./h wypuszcza auto co 9,6 s (3600 / (1500 * 0,25)). Auto, przed którym nikt nie stoi, a które wyjeżdża
+    # jeden odstęp za poprzednim, w QSim czeka na końcu linku na przepustowość (np. t1002044_1002052_2 o 7:07 w Kutnie).
+    # Rysujemy je jak jazdę za liderem w stałym odstępie: równo przez cały link, bez postoju. Postój zostaje przy aucie z przodu
+    # albo gdy wyjazd jest późniejszy niż odstęp przepustowości (np. zablokowany następny link).
+    f32 = lambda *v: np.array(v, dtype=np.float32)  # noqa: E731
+    net = {"xy": np.array([[0.0, 0.0, 100.0, 0.0]]), "length": np.array([100.0]), "freespeed": np.array([10.0]),
+           "capacity": np.array([1500.0]), "end_junction": np.array([True])}
+    # A 0..10 s (swobodnie); B 6..20 s: dojeżdża w 16 s, wyjeżdża 10 s po A; C 30..60 s: wyjeżdża 40 s po B
+    kt, kx, ky, kl, ki, start, end = viz_index.queue_knots(
+        f32(0, 10, 6, 20, 30, 60), f32(0, 100, 0, 100, 0, 100), f32(0, 0, 0, 0, 0, 0), f32(0, 100, 0, 100, 0, 100),
+        np.zeros(6, dtype=np.int32), np.array([0, 2, 4]), np.array([2, 4, 6]), net, flow_factor=0.25,
+    )
+    assert list(start) == [0, 2, 4] and list(end) == [2, 4, 7]
+    assert list(kl[2:4]) == [0, 100]  # B: za A w odstępie przepustowości, jedzie równo
+    assert kl[5] == viz_index.QUEUE_KNOT and kt[5] == 40  # C: czeka 20 s dłużej niż odstęp, postój zostaje
+    # ten sam B za ciężarówką (pce 2,5: odstęp 24 s) też jedzie równo; bez flow_factor (np. brak configu) postój jak dotąd
+    _, _, _, kl2, _, _, end2 = viz_index.queue_knots(
+        f32(0, 10, 6, 30), f32(0, 100, 0, 100), f32(0, 0, 0, 0), f32(0, 100, 0, 100),
+        np.zeros(4, dtype=np.int32), np.array([0, 2]), np.array([2, 4]), net, flow_factor=0.25, track_pce=np.array([2.5, 1.0]),
+    )
+    assert list(end2) == [2, 4]
+    _, _, _, kl3, _, _, end3 = viz_index.queue_knots(
+        f32(0, 10, 6, 20), f32(0, 100, 0, 100), f32(0, 0, 0, 0), f32(0, 100, 0, 100),
+        np.zeros(4, dtype=np.int32), np.array([0, 2]), np.array([2, 4]), net,
+    )
+    assert list(end3) == [2, 5]
+    # B za A w odstępie przepustowości, ale D dojeżdża do końca, zanim B wyjedzie: to kolejka dwóch aut, B też staje
+    # (inaczej D, stojąc w kolejce, minąłby na rysunku B jadące równo)
+    kt4, _, _, kl4, _, _, end4 = viz_index.queue_knots(
+        f32(0, 10, 6, 20, 8, 30), f32(0, 100, 0, 100, 0, 100), f32(0, 0, 0, 0, 0, 0), f32(0, 100, 0, 100, 0, 100),
+        np.zeros(6, dtype=np.int32), np.array([0, 2, 4]), np.array([2, 4, 6]), net, flow_factor=0.25,
+    )
+    assert list(end4) == [2, 5, 8] and kl4[3] == viz_index.QUEUE_KNOT and kl4[6] == viz_index.QUEUE_KNOT
 
 
 def test_junction_ends_counts_neighbour_nodes():

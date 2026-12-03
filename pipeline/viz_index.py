@@ -286,20 +286,25 @@ QUEUE_SLACK_S = 2.0  # przejazd dłuższy od swobodnego o więcej niż tyle seku
 QUEUE_KNOT = -1.0  # knot_len węzła dojazdu do kolejki (wstawiony, nie event); statystyki i prędkość go przeskakują
 
 
-def read_vehicle_vmax(path):
-    """{id pojazdu: maximumVelocity m/s} z output_vehicles.xml.zst. Pojazd typu bez limitu nie ma wpisu (QSim: prędkość bez limitu)."""
-    type_v, vmax, cur = {}, {}, None
+def read_vehicles(path):
+    """({id pojazdu: maximumVelocity m/s}, {id: pce}) z output_vehicles.xml.zst. Typ bez limitu prędkości (QSim: bez limitu)
+    i typ z pce 1 nie dają wpisu."""
+    type_v, type_pce, vmax, pce, cur = {}, {}, {}, {}, None
     with path.open("rb") as raw:
         for line in io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(raw), encoding="utf-8"):
             if "<vehicleType " in line:
                 cur = field(line, "id")
             elif "<maximumVelocity " in line and cur is not None:
                 type_v[cur] = float(field(line, "meterPerSecond"))
+            elif "<passengerCarEquivalents " in line and cur is not None:
+                type_pce[cur] = float(field(line, "pce"))
             elif "<vehicle " in line:
-                v = type_v.get(field(line, "type"))
-                if v is not None:
-                    vmax[field(line, "id")] = v
-    return vmax
+                vid, typ = field(line, "id"), field(line, "type")
+                if typ in type_v:
+                    vmax[vid] = type_v[typ]
+                if type_pce.get(typ, 1.0) != 1.0:
+                    pce[vid] = type_pce[typ]
+    return vmax, pce
 
 
 def junction_ends(frm, to):
@@ -311,7 +316,21 @@ def junction_ends(frm, to):
     return degree[to] > 2
 
 
-def queue_knots(kt, kx, ky, kl, ki, start, end, net, track_vmax=None):
+def follows_flow_headway(q, li, tl, start, capacity, flow_factor, track_pce=None):
+    """Czy wyjazd z linku (węzeł q, link li, czas tl) jest najwyżej jeden odstęp przepustowości za poprzednim wyjazdem z tego linku.
+    Odstęp jak w QSim: pce poprzednika × 3600 / (capacity × flowCapacityFactor), w górę do pełnej sekundy, + 1 s na krok symulacji."""
+    big = 1e7
+    key = li * big + tl
+    order = np.argsort(key, kind="stable")
+    pos = np.searchsorted(key[order], key, side="left") - 1  # poprzedni wyjazd (ten sam czas się nie liczy)
+    prev = order[np.maximum(pos, 0)]
+    same = (pos >= 0) & (li[prev] == li)
+    pce = 1.0 if track_pce is None else np.asarray(track_pce, dtype=np.float64)[np.searchsorted(start, q[prev], side="right") - 1]
+    cap = np.maximum(capacity[li] * flow_factor, 1e-9)
+    return same & (tl - tl[prev] <= np.ceil(pce * 3600.0 / cap) + 1.0)
+
+
+def queue_knots(kt, kx, ky, kl, ki, start, end, net, track_vmax=None, track_pce=None, flow_factor=None):
     """Ruch jak w QSim: auto jedzie po linku z prędkością swobodną do swojego miejsca w kolejce, potem dosuwa się do końca do chwili
     wyjazdu z eventu. Bez tego auto w korku pełznie równo przez cały link, a auta jednego linku nachodzą na siebie.
     Miejsce w kolejce: auta, które dojechały do końca linku wcześniej i jeszcze z niego nie wyjechały, razy QUEUE_CELL_M.
@@ -319,7 +338,13 @@ def queue_knots(kt, kx, ky, kl, ki, start, end, net, track_vmax=None):
     Postój jest tylko na końcu linku przy skrzyżowaniu (net["end_junction"]; brak klucza = wszędzie). Na zwykłej kontynuacji drogi
     opóźnienie to zwykle odstęp z przepustowości próbki (np. 24 s za ciężarówką pce 2,5 przy 25%), więc auto jedzie równo cały link.
     track_vmax: maximumVelocity pojazdu każdego przejazdu (inf = bez limitu). Prędkość swobodna jak w QSim: min(freespeed, vmax);
-    bez tego ciężarówka 80 km/h na linku 133 km/h wyglądała na opóźnioną i stawała przed skrzyżowaniem (issue #1)."""
+    bez tego ciężarówka 80 km/h na linku 133 km/h wyglądała na opóźnioną i stawała przed skrzyżowaniem (issue #1).
+    flow_factor (flowCapacityFactor QSim) i net["capacity"]: auto, przed którym nikt nie stoi (k = 0), a które wyjeżdża najwyżej
+    jeden odstęp przepustowości za poprzednim wyjazdem z linku (pce poprzednika z track_pce × 3600 / (capacity × flow_factor),
+    zaokrąglone w górę, + 1 s kroku QSim), nie dostaje postoju: jedzie równo przez cały link, jak za liderem w stałym odstępie.
+    W QSim czeka na końcu linku na przepustowość próbki (25%: auto co 9,6 s przy 1500 poj./h), choć przed nim nikogo nie ma;
+    przy 100% stałyby przed nim auta pominięte w próbce. Gdy ktoś dojeżdża do końca linku, zanim auto wyjedzie, to kolejka i postój
+    zostaje (inaczej auto stojące za nim minęłoby je na rysunku). Bez flow_factor albo capacity postój jak dotąd."""
     first = np.zeros(len(kt), dtype=bool)
     first[start] = True
     q = np.flatnonzero(~first)
@@ -344,6 +369,11 @@ def queue_knots(kt, kx, ky, kl, ki, start, end, net, track_vmax=None):
     late = (tl - ta > QUEUE_SLACK_S) & (dist > 0)
     if "end_junction" in net:
         late &= net["end_junction"][li]
+    if flow_factor and "capacity" in net:
+        sorted_a = np.sort(key_a)
+        behind = np.searchsorted(sorted_a, li * big + tl, side="right") - np.searchsorted(sorted_a, key_a, side="right")
+        # nikt przed nim i nikt za nim nie dojeżdża do końca, zanim wyjedzie; inaczej to kolejka i auto za nim minęłoby je na rysunku
+        late &= ~(follows_flow_headway(q, li, tl, start, net["capacity"], flow_factor, track_pce) & (k <= 0) & (behind <= 0))
     q, e, dist, k, v, te = q[late], e[late], dist[late], np.maximum(k[late], 0), v[late], te[late]
     spot = np.maximum(dist - QUEUE_CELL_M * k, 0.0)
     s = spot / dist
@@ -438,15 +468,17 @@ def build(run, log_path, origin):
                 flush(vehicle)
     for vehicle in list(cur):
         flush(vehicle)
-    vmax = {}
+    vmax, pce = {}, {}
     if (run / VEHICLES_NAME).exists():
-        vmax = read_vehicle_vmax(run / VEHICLES_NAME)
+        vmax, pce = read_vehicles(run / VEHICLES_NAME)
     else:
         log_to(log_path, f"UWAGA brak {VEHICLES_NAME}: postoje w kolejce bez limitów prędkości pojazdów (ciężarówki mogą stawać bez powodu)")
     track_vmax = np.asarray([vmax.get(v, np.inf) for v in track_vid], dtype=np.float64)
+    track_pce = np.asarray([pce.get(v, 1.0) for v in track_vid], dtype=np.float64)
     knot_t_np, knot_x_np, knot_y_np, knot_len_np, knot_link_np, track_start, track_end = queue_knots(
         as_f32(knot_t), as_f32(knot_x), as_f32(knot_y), as_f32(knot_len), as_i32(knot_link),
         np.asarray(track_start, dtype=np.int64), np.asarray(track_end, dtype=np.int64), net, track_vmax,
+        track_pce, read_qsim_param(run, "flowCapacityFactor"),
     )
     for vid, a, b in zip(track_vid, track_start, track_end):
         if b <= a:
